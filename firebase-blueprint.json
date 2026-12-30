@@ -1,0 +1,249 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and vault preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark", "system"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "email", "photoURL", "seeded", "theme", "createdAt", "updatedAt"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "Hierarchical folder node inside a user's document vault.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "color": {
+          "type": "string",
+          "enum": ["slate", "cobalt", "emerald", "amber", "rose", "teal", "violet"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "starred": {
+          "type": "boolean"
+        },
+        "trashed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "parentId", "color", "description", "starred", "trashed", "createdAt", "updatedAt"]
+    },
+    "Tag": {
+      "title": "Tag",
+      "description": "Reusable colored tag definition for categorizing files, folders, notes, and links.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "color": {
+          "type": "string",
+          "enum": ["slate", "cobalt", "emerald", "amber", "rose", "teal", "violet"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "slug", "color", "description", "createdAt", "updatedAt"]
+    },
+    "VaultItem": {
+      "title": "VaultItem",
+      "description": "Metadata and searchable text content for any stored file, note, or web link.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["file", "note", "link"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["document", "pdf", "image", "spreadsheet", "presentation", "code", "audio", "video", "archive", "note", "link", "other"]
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "extension": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "folderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 10 normalized tag slugs."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "contentText": {
+          "type": "string",
+          "maxLength": 60000
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "localBlobId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "hasLocalBlob": {
+          "type": "boolean"
+        },
+        "starred": {
+          "type": "boolean"
+        },
+        "trashed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "kind",
+        "category",
+        "mimeType",
+        "extension",
+        "sizeBytes",
+        "folderId",
+        "tags",
+        "description",
+        "contentText",
+        "url",
+        "localBlobId",
+        "hasLocalBlob",
+        "starred",
+        "trashed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and preferences scoped to owner."
+    },
+    "/users/{userId}/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "Hierarchical folders belonging to the user."
+    },
+    "/users/{userId}/tags/{tagId}": {
+      "schema": { "$ref": "#/entities/Tag" },
+      "description": "Custom tag definitions belonging to the user."
+    },
+    "/users/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/VaultItem" },
+      "description": "Stored files metadata, notes, and links belonging to the user."
+    }
+  }
+}

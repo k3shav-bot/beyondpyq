@@ -1,0 +1,240 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared global helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidColor(c) {
+      return c in ['slate', 'cobalt', 'emerald', 'amber', 'rose', 'teal', 'violet'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.photoURL is string
+        && data.photoURL.size() <= 500
+        && data.seeded is bool
+        && data.theme in ['light', 'dark', 'system']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFolder(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 140
+        && data.parentId is string
+        && data.parentId.size() <= 128
+        && (data.parentId == '' || isValidId(data.parentId))
+        && isValidColor(data.color)
+        && data.description is string
+        && data.description.size() <= 500
+        && data.starred is bool
+        && data.trashed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTag(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 40
+        && data.slug is string
+        && data.slug.size() >= 1
+        && data.slug.size() <= 40
+        && data.slug.matches('^[a-z0-9\\-]+$')
+        && isValidColor(data.color)
+        && data.description is string
+        && data.description.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidItem(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 240
+        && data.kind in ['file', 'note', 'link']
+        && data.category in ['document', 'pdf', 'image', 'spreadsheet', 'presentation', 'code', 'audio', 'video', 'archive', 'note', 'link', 'other']
+        && data.mimeType is string
+        && data.mimeType.size() <= 160
+        && data.extension is string
+        && data.extension.size() <= 24
+        && data.sizeBytes is number
+        && data.sizeBytes >= 0
+        && data.sizeBytes <= 10737418240
+        && data.folderId is string
+        && data.folderId.size() <= 128
+        && (data.folderId == '' || isValidId(data.folderId))
+        && data.tags is list
+        && data.tags.size() <= 10
+        && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 40))
+        && data.description is string
+        && data.description.size() <= 1000
+        && data.contentText is string
+        && data.contentText.size() <= 60000
+        && data.url is string
+        && data.url.size() <= 1000
+        && data.localBlobId is string
+        && data.localBlobId.size() <= 128
+        && (data.localBlobId == '' || isValidId(data.localBlobId))
+        && data.hasLocalBlob is bool
+        && data.starred is bool
+        && data.trashed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private User Profile (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll(['ownerId', 'displayName', 'email', 'photoURL', 'seeded', 'theme', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'displayName', 'email', 'photoURL', 'seeded', 'theme', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Hierarchical Folders
+      match /folders/{folderId} {
+        allow get: if isOwner(userId) && isValidId(folderId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(folderId)
+          && incoming().keys().hasAll(['ownerId', 'name', 'parentId', 'color', 'description', 'starred', 'trashed', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'parentId', 'color', 'description', 'starred', 'trashed', 'createdAt', 'updatedAt'])
+          && isValidFolder(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (incoming().parentId == '' || exists(/databases/$(database)/documents/users/$(userId)/folders/$(incoming().parentId)));
+        allow update: if isOwner(userId)
+          && isValidId(folderId)
+          && isValidFolder(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'description', 'updatedAt']) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['parentId', 'updatedAt'])
+              && incoming().parentId != folderId
+              && (incoming().parentId == '' || exists(/databases/$(database)/documents/users/$(userId)/folders/$(incoming().parentId)))) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['starred', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['trashed', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(folderId);
+      }
+
+      // Reusable Tags
+      match /tags/{tagId} {
+        allow get: if isOwner(userId) && isValidId(tagId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(tagId)
+          && incoming().keys().hasAll(['ownerId', 'name', 'slug', 'color', 'description', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'slug', 'color', 'description', 'createdAt', 'updatedAt'])
+          && isValidTag(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(tagId)
+          && isValidTag(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().slug == existing().slug
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'description', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(tagId);
+      }
+
+      // Stored Vault Items (Files, Notes, Links)
+      match /items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && incoming().keys().hasAll(['ownerId', 'name', 'kind', 'category', 'mimeType', 'extension', 'sizeBytes', 'folderId', 'tags', 'description', 'contentText', 'url', 'localBlobId', 'hasLocalBlob', 'starred', 'trashed', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'kind', 'category', 'mimeType', 'extension', 'sizeBytes', 'folderId', 'tags', 'description', 'contentText', 'url', 'localBlobId', 'hasLocalBlob', 'starred', 'trashed', 'createdAt', 'updatedAt'])
+          && isValidItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (incoming().folderId == '' || exists(/databases/$(database)/documents/users/$(userId)/folders/$(incoming().folderId)));
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'tags', 'contentText', 'url', 'sizeBytes', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['tags', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['folderId', 'updatedAt'])
+              && (incoming().folderId == '' || exists(/databases/$(database)/documents/users/$(userId)/folders/$(incoming().folderId)))) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['starred', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['trashed', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['localBlobId', 'hasLocalBlob', 'sizeBytes', 'mimeType', 'extension', 'category', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+    }
+  }
+}
